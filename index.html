@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>车间工时核对</title><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data:; object-src 'none'; form-action 'none'; base-uri 'none';"><link rel="stylesheet" href="./style.css"><script src="./app.js" defer></script></head>
+<body>
+<header><div class="brand"><span class="logo">核</span> 工时核对 <span class="local">浏览器本地运行</span></div><span class="muted">考勤审核工作台</span></header>
+<main>
+<div class="intro"><div class="eyebrow">ATTENDANCE REVIEW</div><h1>把每天的工时，核对清楚。</h1><p>选择考勤总表与日常初稿，按员工、日期汇总对比，定位需要复查的记录。</p></div>
+<div class="privacy-notice"><strong>仅在当前浏览器处理</strong><span>Excel 文件和密码不会发往服务器；首次使用需要加载核对程序。关闭或刷新页面即可清除本次核对结果。</span></div>
+<form id="upload-form">
+<div class="upload-grid">
+<div class="final-upload"><label class="upload" for="final-file"><span class="step">01 / 核对依据</span><strong>最终考勤汇总表</strong><span class="hint" id="final-hint">默认读取第 1 张至最后一张工作表</span><input id="final-file" type="file" accept=".xlsx" required><span class="file-name" id="final-name">选择 .xlsx 文件</span></label><div class="sheet-picker"><label for="final-sheet-start">读取总表第</label><input id="final-sheet-start" type="number" min="1" max="100" step="1" value="1" aria-label="总表起始工作表"><span>至</span><input id="final-sheet-end" type="number" min="1" max="100" step="1" placeholder="最后" aria-label="总表结束工作表"><span>张</span></div><label class="password-field" for="final-password">总表打开密码<input id="final-password" type="password" autocomplete="off" placeholder="没有密码可留空"></label></div>
+<div class="draft-upload"><label class="upload" for="draft-file"><span class="step">02 / 待核对记录</span><strong>日常工时初稿</strong><span class="hint" id="draft-hint">读取前 16 个工作表 · 仅统计“学徒”列为空的行</span><input id="draft-file" type="file" accept=".xlsx" required><span class="file-name" id="draft-name">选择 .xlsx 文件</span></label><div class="sheet-picker"><label for="sheet-count">读取初稿前</label><select id="sheet-count" aria-label="初稿工作表数量"></select><span>个工作表</span></div></div>
+<div class="draft2-upload"><label class="upload" for="draft2-file"><span class="step">03 / 可选合并</span><strong>另一份工时初稿</strong><span class="hint" id="draft2-hint">可选 · 与第一份初稿合并汇总</span><input id="draft2-file" type="file" accept=".xlsx"><span class="file-name" id="draft2-name">不合并第二份初稿</span></label><div class="sheet-picker"><label for="sheet-count-2">读取第二份前</label><select id="sheet-count-2" aria-label="第二份初稿工作表数量"></select><span>个工作表</span></div></div>
+</div>
+<details class="settings"><summary>核对口径 <span>月份、空白工时与漏记检查</span></summary><div class="settings-grid">
+<label>核对月份<input type="month" id="month"><small>默认上一个月，可选择历史月份</small></label>
+<label>总表范围<select id="scope"><option value="all">全部工作表，统一按核对月份</option><option value="welding">焊接及返修班，统一按核对月份</option><option value="title">仅标题月份一致的工作表</option></select></label>
+<label>总表空白与斜线<select id="blank-policy"><option value="zero">空白和 / 都按 0 小时</option><option value="slash">空白按 0，/ 提示待核实</option><option value="missing">空白和 / 都提示待核实</option></select></label>
+<label>检查范围<select id="coverage"><option value="month">检查总表与初稿整个月，包含漏记</option><option value="recorded">仅检查初稿已有记录的日期</option></select></label>
+</div></details>
+<div class="actions"><p>工作表范围按原始顺序选定，范围内的隐藏表自动跳过。两份初稿的工时合并核对。</p><button class="primary" id="compare-button" type="submit">开始核对</button></div>
+</form>
+<div id="message" role="status" aria-live="polite" hidden></div>
+<section id="results" hidden>
+<div class="section-title"><div><div class="eyebrow" id="period"></div><h2>核对结果</h2></div><button id="export" type="button" class="secondary">导出当前清单 Excel</button></div>
+<p id="export-status" class="hint" role="status" hidden></p>
+<div class="selected-sheets"><strong id="selected-final-sheets-title"></strong><p id="selected-final-sheets-names"></p></div>
+<details class="selected-sheets draft-sheets" open>
+  <summary><strong id="selected-sheets-title"></strong><span class="draft-toggle"></span></summary>
+  <div class="draft-columns" id="selected-sheets-names"></div>
+</details>
+<div class="metrics" id="metrics"></div>
+<details class="notes" id="duplicates-box"><summary id="duplicates-title">重名员工名单</summary><p>按姓名＋劳务公司＋日期核对。初稿员工名单中，同一姓名对应多个不同工号时，再按工号区分。</p><ul id="duplicates-list"></ul></details>
+<details id="notes-box" class="notes" hidden><summary id="notes-title"></summary><ul id="notes-list"></ul></details>
+<details id="issues-box" class="notes" hidden><summary id="issues-title"></summary><div id="issues-list"></div></details>
+<div class="toolbar"><div class="tabs" role="group" aria-label="结果范围"><button type="button" id="only-problems" class="selected">待复查</button><button type="button" id="all-results">全部记录</button></div><input type="search" id="search" placeholder="搜索员工名字或工号" aria-label="搜索员工"><input type="date" id="date-filter" aria-label="筛选日期"><select id="status-filter" aria-label="筛选问题类型"><option value="">全部问题类型</option></select></div>
+<label class="company-filter-label" for="company-filter">劳务公司 <select id="company-filter"><option value="">全部劳务公司</option></select></label>
+<div class="table-wrap"><table><thead><tr><th>日期</th><th>员工</th><th>劳务公司</th><th>学徒</th><th>初稿汇总 / 小时</th><th>总表 / 小时</th><th>差值 / 小时</th><th>核对结果</th><th>原始记录</th></tr></thead><tbody id="result-body"></tbody></table><p id="empty" hidden>没有符合筛选条件的记录。</p></div>
+<div class="pagination"><span id="result-count"></span><div><button type="button" id="prev">上一页</button><span id="page-label"></span><button type="button" id="next">下一页</button></div></div>
+<p class="footnote">差值 = 初稿汇总 − 总表工时；正数表示初稿更多。缺记录单独标示，不作为已确认的 0 小时。点击“展开”查看来源。</p>
+</section>
+<div class="initial-state" id="initial-state"><span>每天 · 每人 · 每一笔记录</span><p>核对完成后，这里会突出显示有差异的员工名字与日期。</p></div>
+</main><footer>工时核对 · 原始表格不会被修改 · 文件及密码不上传</footer>
+</body></html>
+
